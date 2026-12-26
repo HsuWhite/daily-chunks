@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>每日三句 Chunks</title>
+<style>
+:root{color-scheme:light;--bg:#eef2f0;--card:#fff;--ink:#17302b;--mute:#566b66;--line:#c9d6d1;--go:#0d6b58;--on:#fff;--mark:#ffe27a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#10201d;--card:#192e29;--ink:#e8f1ee;--mute:#9db4ad;--line:#33504a;--go:#6fd3b8;--on:#08231d;--mark:#6b5a0c}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#10201d;--card:#192e29;--ink:#e8f1ee;--mute:#9db4ad;--line:#33504a;--go:#6fd3b8;--on:#08231d;--mark:#6b5a0c}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 -apple-system,"PingFang TC","Noto Sans TC",sans-serif}
+main{max-width:32rem;margin:auto;padding:1.25rem}
+header{display:flex;justify-content:space-between;color:var(--mute);font-size:.9rem}
+#card{background:var(--card);border-radius:1.25rem;padding:1.5rem;margin-top:1rem;min-height:22rem}
+.en{font:600 2rem/1.3 "Iowan Old Style",Georgia,serif;margin:1rem 0}
+.en span{background:linear-gradient(transparent 60%,var(--mark) 60%)}
+p{margin:.6rem 0}.m{color:var(--mute);font-size:.95rem}
+button{font:inherit;width:100%;padding:.8rem;margin-top:.6rem;border-radius:.75rem;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+button.p{background:var(--go);border-color:var(--go);color:var(--on);font-weight:600}
+.row{display:flex;gap:.6rem}
+.fix{font-weight:600;font-size:1.15rem}
+textarea{font:inherit;width:100%;min-height:5rem;padding:.6rem;border-radius:.75rem;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+</style>
+</head>
+<body>
+<main>
+<header><span id="left"></span><span id="streak"></span></header>
+<div id="card"></div>
+<details><summary>備份／還原學習紀錄</summary>
+<p class="m">按「產生備份」後複製文字存到備忘錄。還原時貼回來再按「還原」。</p>
+<textarea id="bk" aria-label="備份內容"></textarea>
+<button id="ex">產生備份</button><button id="im">還原</button><p class="m" id="msg" aria-live="polite"></p>
+</details>
+<p class="m">文法檢查由 <a href="https://languagetool.org" style="color:var(--go)">LanguageTool</a> 提供，你寫的句子會傳到它的伺服器。</p>
+</main>
+<script>
+// [chunk, 中文, 情境, 例句]
+const D=[
+["I was wondering if","想請問是否……","客氣地開口請求","I was wondering if you could help me."],
+["Could you walk me through","可以帶我走一遍……嗎","請人說明流程","Could you walk me through the process?"],
+["I'm not sure I follow","我不太確定有聽懂","請對方再說明","Sorry, I'm not sure I follow."],
+["Let me get back to you","我之後回覆你","當下無法回答","Let me get back to you on that tomorrow."],
+["It depends on","要看……","不能一口答應時","It depends on your budget."],
+["I'm looking forward to","我很期待……","結束信件或對話","I'm looking forward to hearing from you."],
+["Would it be possible to","是否有可能……","提出要求","Would it be possible to meet on Friday?"],
+["What do you have in mind?","你有什麼想法？","詢問對方需求","Sure. What do you have in mind?"],
+["I'd go with","我會選……","給推薦","I'd go with the second one."],
+["That works for me","我這邊可以","同意時間或方案","Three o'clock? That works for me."],
+["I've been meaning to","我一直想要……","聊起拖很久的事","I've been meaning to call you."],
+["Just to make sure","為了確認一下","複誦重點","Just to make sure, it's next Monday?"],
+["I'm in charge of","我負責……","自我介紹","I'm in charge of new accounts."],
+["I used to","我以前常……","聊過去經歷","I used to work in engineering."],
+["How's it going with","……進行得如何","寒暄、追進度","How's it going with the new project?"],
+["I'm afraid","恐怕……","委婉拒絕","I'm afraid we're fully booked."],
+["Do you mind if I","你介意我……嗎","徵求同意","Do you mind if I sit here?"],
+["It turns out","結果發現……","說故事的轉折","It turns out he was right."],
+["I can't make it","我沒辦法到","取消或婉拒邀約","Sorry, I can't make it tonight."],
+["Let's touch base","我們再聯絡一下","約之後討論","Let's touch base next week."],
+["What I mean is","我的意思是","換個方式說","What I mean is, we need more time."],
+["I'm thinking of","我在考慮……","分享計畫","I'm thinking of taking a trip."],
+["Feel free to","歡迎隨時……","提供協助","Feel free to ask me anything."],
+["Now that you mention it","你這麼一說","想起某件事","Now that you mention it, I did see him."]];
+const GAP=[1,3,7,14,30], KEY="chunks-v1";
+const day=()=>Math.floor((Date.now()-new Date().getTimezoneOffset()*6e4)/864e5);
+let S={c:{},last:0,streak:0,newDay:0,newN:0};
+try{S=Object.assign(S,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+if(S.newDay!==day()){S.newDay=day();S.newN=0}
+let q=Object.keys(S.c).filter(i=>S.c[i].due<=day()).map(i=>({i:+i,isNew:false}));
+let n=3-S.newN;
+D.forEach((_,i)=>{if(n>0&&!S.c[i]){q.push({i,isNew:true});n--}});
+const card=document.getElementById("card");
+function say(t,r=0.9){if(!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="en-US";u.rate=r;speechSynthesis.speak(u)}
+function view(html,acts){if(html)card.innerHTML=html;acts.forEach(([label,fn,cls,box])=>{const b=document.createElement("button");b.textContent=label;b.className=cls||"";b.onclick=fn;(box||card).appendChild(b)})}
+function mark(d){return d[3].replace(d[0].replace("?",""),"<span>$&</span>")}
+function next(){
+ document.getElementById("left").textContent="今天還剩 "+q.length+" 句";
+ document.getElementById("streak").textContent="連續 "+S.streak+" 天";
+ if(!q.length){const got=Object.keys(S.c).length;view(`<p class="en">今天完成了</p><p>已學 ${got} / ${D.length} 句。明天回來複習，記憶會更牢。</p>`,[]);return}
+ q[0].isNew?learn():recall();
+}
+function learn(){const d=D[q[0].i];
+ view(`<p class="m">新句型：${d[2]}</p><p class="en">${mark(d)}</p><p>${d[0]}：${d[1]}</p><p class="m">聽兩次，再整句大聲跟讀三次。</p>`,
+ [["播放發音",()=>say(d[3])],["慢速播放",()=>say(d[3],0.65)],["我跟讀完了，考我",()=>{q.push({i:q.shift().i,isNew:false,first:true});next()},"p"]])}
+function recall(){const d=D[q[0].i];
+ view(`<p class="m">情境：${d[2]}</p><p class="en">${d[1]}</p><p>先不要偷看，用英文大聲說出這個句型，並接成一個完整句子。</p>`,[["看答案",()=>answer(d),"p"]])}
+function answer(d){say(d[3]);
+ view(`<p class="en">${mark(d)}</p><p class="m">換成你自己的生活，寫一句（寫完唸出來）：</p><textarea aria-label="我的句子" placeholder="${d[0]} …"></textarea><div id="ai"></div><div id="fb" aria-live="polite"></div><div class="row"></div>`,[]);
+ checker(d,q[0].i);
+ const r=card.querySelector(".row");
+ [["再聽一次",()=>say(d[3]),""],["忘了",()=>grade(false),""],["記得",()=>grade(true),"p"]].forEach(([t,f,c])=>{const b=document.createElement("button");b.textContent=t;b.className=c;b.onclick=f;r.appendChild(b)})}
+function line(box,text,cls){const p=document.createElement("p");p.textContent=text;p.className=cls||"";box.appendChild(p)}
+function checker(d,i){
+ const ta=card.querySelector("textarea"),slot=card.querySelector("#ai"),fb=card.querySelector("#fb");
+ const old=(S.fix||{})[i];
+ if(old)line(fb,"上次修正過的句子："+old,"m");
+ view("",[["檢查我的句子",null,"p",slot]]);
+ const b=slot.querySelector("button");
+ b.onclick=async()=>{
+  const text=ta.value.trim();
+  if(!text){fb.textContent="先寫一句，再按檢查。";return}
+  b.disabled=true;fb.textContent="檢查中…";
+  try{
+   const res=await fetch("https://api.languagetool.org/v2/check",{method:"POST",body:new URLSearchParams({text,language:"en-US"})});
+   if(!res.ok)throw new Error(res.status);
+   const m=(await res.json()).matches;
+   fb.textContent="";
+   const key=d[0].replace("?","").toLowerCase();
+   if(!text.replace(/’/g,"'").toLowerCase().includes(key))line(fb,"這句沒有完整用到「"+d[0]+"」，可以再試一次。");
+   if(!m.length){line(fb,"沒有抓到文法或拼字錯誤。這不代表語意一定自然，請和例句比對："+d[3])}
+   else{
+    let out=text,end=text.length+1;
+    [...m].sort((x,y)=>y.offset-x.offset).forEach(x=>{const r=x.replacements[0];if(r&&x.offset+x.length<=end){out=out.slice(0,x.offset)+r.value+out.slice(x.offset+x.length);end=x.offset}});
+    m.forEach(x=>line(fb,"「"+text.substr(x.offset,x.length)+"」"+x.message,"m"));
+    if(out!==text){line(fb,"建議修改成（自動套用，請再判斷）：");line(fb,out,"fix");view("",[["聽建議句子",()=>say(out),"",fb]]);(S.fix=S.fix||{})[i]=out;save()}
+    line(fb,"改好後自己重打一次，再檢查。","m");
+   }
+  }catch(e){fb.textContent="檢查失敗，請確認網路，或稍等一分鐘再試。"}
+  b.disabled=false;
+ };
+}
+function grade(ok){const it=q.shift(),t=day(),o=S.c[it.i];
+ if(!ok){S.c[it.i]={box:0,due:t+1};q.push({i:it.i,isNew:false,first:it.first,missed:true})}
+ else{const box=!o?0:it.missed?0:Math.min(o.box+1,4);S.c[it.i]={box,due:t+GAP[box]}}
+ if(!o)S.newN++;
+ if(S.last!==t){S.streak=S.last===t-1?S.streak+1:1;S.last=t}
+ save();next()}
+const $=id=>document.getElementById(id);
+$("ex").onclick=()=>{$("bk").value=JSON.stringify(S);$("bk").select();$("msg").textContent="已產生，請全選複製。"};
+$("im").onclick=()=>{try{const o=JSON.parse($("bk").value);if(!o||typeof o.c!=="object")throw 0;localStorage.setItem(KEY,JSON.stringify(o));location.reload()}catch(e){$("msg").textContent="還原失敗，請確認貼上的是完整備份文字。"}};
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&S.newDay!==day())location.reload()});
+try{localStorage.setItem("t","1");localStorage.removeItem("t")}catch(e){$("msg").textContent="";document.querySelector("header").insertAdjacentText("afterend","注意：這個瀏覽模式無法保存紀錄。")}
+next();
+</script>
+</body>
+</html>
